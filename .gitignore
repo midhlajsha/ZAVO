@@ -5,4 +5,4 @@ package-lock.json
 .env.local
 *.log
 service-account*.json
-data/
+/backend/data/
