@@ -7,7 +7,7 @@ import { ZavoLogo } from './ZavoLogo';
 
 export const Navbar: React.FC = () => {
   const { user, isAdmin } = useAuth();
-  const { cartCount, wishlist, settings, usingSampleData } = useStore();
+  const { cartCount, wishlist, settings } = useStore();
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -27,11 +27,6 @@ export const Navbar: React.FC = () => {
       {/* Announcement Bar */}
       <div className="bg-zavo-black text-zavo-ivory text-[11px] tracking-[0.2em] uppercase py-2 px-4 text-center">
         <span>{settings.announcementBarText}</span>
-        {usingSampleData && (
-          <span className="ml-3 inline-block border border-zavo-gold/60 text-zavo-gold px-2 py-0.5 text-[10px]">
-            Sample Catalog Preview
-          </span>
-        )}
       </div>
 
       {/* Main Nav */}
