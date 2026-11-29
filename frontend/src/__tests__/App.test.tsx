@@ -20,9 +20,9 @@ describe('ZAVO Storefront', () => {
     expect(screen.getByLabelText('Shopping Cart')).toHaveTextContent('1');
   });
 
-  it('redirects unauthenticated users from protected /account route to /login', () => {
+  it('redirects unauthenticated users from protected /account route to /login', async () => {
     window.history.pushState({}, '', '/account');
     render(<App />);
-    expect(screen.getByText('Client Sign In')).toBeInTheDocument();
+    expect(await screen.findByText('Client Sign In')).toBeInTheDocument();
   });
 });
