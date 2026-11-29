@@ -5,4 +5,4 @@ Disallow: /account
 Disallow: /checkout
 Disallow: /orders
 
-Sitemap: https://zavo.in/sitemap.xml
+Sitemap: https://zavoworld.com/sitemap.xml
