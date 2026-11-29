@@ -11,7 +11,11 @@ import adminRouter from './routes/admin.js';
 export function createApp() {
   const app = express();
 
-  app.use(helmet());
+  const helmetHandler =
+    typeof helmet === 'function'
+      ? helmet
+      : (helmet as unknown as { default: () => express.RequestHandler }).default;
+  app.use(helmetHandler());
   app.use(
     cors({
       origin: env.frontendUrl.split(',').map((s) => s.trim()),

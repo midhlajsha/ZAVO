@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { CartItem, Category, Product, SiteSettings } from '../types';
 import { apiRequest } from '../lib/api';
 import { SAMPLE_CATEGORIES, SAMPLE_PRODUCTS, SAMPLE_SETTINGS } from '../data/sampleCatalog';
@@ -53,14 +53,24 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   });
 
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   const refreshCatalog = async () => {
-    setCatalogLoading(true);
+    if (isMountedRef.current) setCatalogLoading(true);
     try {
       const [prodRes, catRes, setRes] = await Promise.all([
         apiRequest<{ items: Product[] }>('/catalog/products?limit=48'),
         apiRequest<{ items: Category[] }>('/catalog/categories'),
         apiRequest<{ settings: SiteSettings | null }>('/catalog/settings'),
       ]);
+      if (!isMountedRef.current) return;
       if (prodRes.items.length > 0) {
         setProducts(prodRes.items);
         setUsingSampleData(false);
@@ -73,9 +83,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     } catch {
       // Keep clearly labeled sample fallback when backend/Firestore isn't configured yet
-      setUsingSampleData(true);
+      if (isMountedRef.current) setUsingSampleData(true);
     } finally {
-      setCatalogLoading(false);
+      if (isMountedRef.current) setCatalogLoading(false);
     }
   };
 
