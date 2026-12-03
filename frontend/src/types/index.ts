@@ -41,6 +41,7 @@ export interface Product {
   categoryId: string;
   categoryName?: string;
   images: string[];
+  videoUrl?: string;
   sellingPrice: number;
   originalPrice?: number;
   currency: CurrencyCode;

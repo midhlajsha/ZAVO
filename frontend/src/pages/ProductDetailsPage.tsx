@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Heart, ShoppingBag } from 'lucide-react';
+import { Heart, Play, ShoppingBag } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { formatPrice } from '../lib/format';
 import { ProductCard } from '../components/ProductCard';
@@ -12,6 +12,7 @@ export const ProductDetailsPage: React.FC = () => {
 
   const product = products.find((p) => p.slug === slug);
   const [selectedImage, setSelectedImage] = useState(0);
+  const [showVideo, setShowVideo] = useState(false);
   const [selectedVariantId, setSelectedVariantId] = useState<string | undefined>(
     product?.variants[0]?.id
   );
@@ -74,26 +75,51 @@ export const ProductDetailsPage: React.FC = () => {
         {/* Gallery */}
         <div className="space-y-4">
           <div className="aspect-[4/5] bg-zavo-white border border-zavo-grey-light overflow-hidden">
-            <img
-              src={product.images[selectedImage] || product.images[0]}
-              alt={product.name}
-              className="w-full h-full object-cover"
-            />
+            {showVideo && product.videoUrl ? (
+              <video
+                src={product.videoUrl}
+                controls
+                autoPlay
+                playsInline
+                className="w-full h-full object-cover bg-black"
+              />
+            ) : (
+              <img
+                src={product.images[selectedImage] || product.images[0]}
+                alt={product.name}
+                className="w-full h-full object-cover"
+              />
+            )}
           </div>
-          {product.images.length > 1 && (
+          {(product.images.length > 1 || Boolean(product.videoUrl)) && (
             <div className="grid grid-cols-4 gap-3">
               {product.images.map((img, idx) => (
                 <button
                   key={img}
                   type="button"
-                  onClick={() => setSelectedImage(idx)}
+                  onClick={() => {
+                    setShowVideo(false);
+                    setSelectedImage(idx);
+                  }}
                   className={`aspect-square border overflow-hidden ${
-                    idx === selectedImage ? 'border-zavo-gold' : 'border-zavo-grey-light'
+                    !showVideo && idx === selectedImage ? 'border-zavo-gold' : 'border-zavo-grey-light'
                   }`}
                 >
                   <img src={img} alt={`${product.name} ${idx + 1}`} className="w-full h-full object-cover" />
                 </button>
               ))}
+              {product.videoUrl && (
+                <button
+                  type="button"
+                  onClick={() => setShowVideo(true)}
+                  className={`aspect-square border flex flex-col items-center justify-center gap-1 bg-zavo-black text-zavo-ivory text-[10px] uppercase tracking-[0.15em] ${
+                    showVideo ? 'border-zavo-gold' : 'border-zavo-grey-light'
+                  }`}
+                >
+                  <Play className="w-5 h-5 text-zavo-gold" />
+                  <span>Video</span>
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -118,7 +144,7 @@ export const ProductDetailsPage: React.FC = () => {
             )}
           </div>
 
-          <p className="text-sm text-zavo-grey leading-relaxed">{product.description}</p>
+          <p className="text-sm text-zavo-grey leading-relaxed whitespace-pre-line">{product.description}</p>
 
           {product.variants.length > 0 && (
             <div className="space-y-2.5 pt-2">

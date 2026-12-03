@@ -50,6 +50,7 @@ export const productInputSchema = z.object({
   description: z.string().trim().min(10).max(5000),
   categoryId: z.string().trim().min(1),
   images: z.array(z.string().url()).min(1).max(10),
+  videoUrl: z.string().url().optional().or(z.literal('')),
   sellingPrice: z.number().positive(),
   originalPrice: z.number().positive().optional(),
   currency: z.enum(['INR', 'QAR', 'AED', 'SAR', 'USD']).default('INR'),
