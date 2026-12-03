@@ -124,4 +124,5 @@ export interface SiteSettings {
   standardShippingFee: number;
   supportEmail: string;
   supportPhone: string;
+  whatsappNumber?: string;
 }

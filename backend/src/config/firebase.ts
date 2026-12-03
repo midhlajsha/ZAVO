@@ -1,6 +1,7 @@
 import admin from 'firebase-admin';
-import { env, isFirebaseConfigured } from './env.js';
+import { env, isFirebaseConfigured, isMongoConfigured } from './env.js';
 import { localDb } from './localDb.js';
+import { mongoDb } from './mongoDb.js';
 
 let initialized = false;
 
@@ -35,11 +36,14 @@ export function initializeFirebaseAdmin(): void {
 }
 
 export function getDb(): admin.firestore.Firestore {
+  if (isMongoConfigured()) {
+    return mongoDb as unknown as admin.firestore.Firestore;
+  }
   if (env.useLocalDb) {
     return localDb as unknown as admin.firestore.Firestore;
   }
   if (admin.apps.length === 0) {
-    throw new Error('Firebase Admin is not initialized. Check your environment configuration.');
+    throw new Error('Database is not configured. Set MONGODB_URI or FIREBASE_SERVICE_ACCOUNT_JSON.');
   }
   return admin.firestore();
 }

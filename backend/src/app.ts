@@ -1,7 +1,13 @@
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
-import { env, isFirebaseConfigured, isRazorpayConfigured } from './config/env.js';
+import {
+  env,
+  isCloudinaryConfigured,
+  isFirebaseConfigured,
+  isMongoConfigured,
+  isRazorpayConfigured,
+} from './config/env.js';
 import { apiLimiter } from './middleware/rateLimit.js';
 import catalogRouter from './routes/catalog.js';
 import customerRouter from './routes/customer.js';
@@ -40,6 +46,8 @@ export function createApp() {
       status: 'ok',
       brand: 'ZAVO',
       firebaseConfigured: isFirebaseConfigured(),
+      mongoConfigured: isMongoConfigured(),
+      cloudinaryConfigured: isCloudinaryConfigured(),
       razorpayConfigured: isRazorpayConfigured(),
       timestamp: new Date().toISOString(),
     });

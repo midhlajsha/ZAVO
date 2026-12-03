@@ -3,6 +3,7 @@ import multer from 'multer';
 import crypto from 'crypto';
 import { z } from 'zod';
 import { getDb, getStorageBucket } from '../config/firebase.js';
+import { env, isCloudinaryConfigured } from '../config/env.js';
 import { requireAdmin } from '../middleware/auth.js';
 import {
   categoryInputSchema,
@@ -254,7 +255,7 @@ router.delete('/categories/:id', async (req: Request, res: Response) => {
   }
 });
 
-// 4. Image Upload to Firebase Storage
+// 4. Image Upload (Cloudinary 25 GB Free Tier or Firebase Storage)
 router.post('/upload', upload.single('image'), async (req: Request, res: Response) => {
   try {
     if (!req.file) {
@@ -262,9 +263,44 @@ router.post('/upload', upload.single('image'), async (req: Request, res: Respons
       return;
     }
 
-    const folder = req.body.folder === 'categories' ? 'categories' : 'products';
+    const folderSegment = req.body.folder === 'categories' ? 'categories' : 'products';
+
+    if (isCloudinaryConfigured()) {
+      const timestamp = Math.floor(Date.now() / 1000);
+      const folder = `zavo/${folderSegment}`;
+      const paramsToSign = `folder=${folder}&timestamp=${timestamp}${env.cloudinaryApiSecret}`;
+      const signature = crypto.createHash('sha1').update(paramsToSign).digest('hex');
+
+      const form = new FormData();
+      form.append(
+        'file',
+        `data:${req.file.mimetype};base64,${req.file.buffer.toString('base64')}`
+      );
+      form.append('api_key', env.cloudinaryApiKey);
+      form.append('timestamp', String(timestamp));
+      form.append('folder', folder);
+      form.append('signature', signature);
+
+      const uploadRes = await fetch(
+        `https://api.cloudinary.com/v1_1/${env.cloudinaryCloudName}/image/upload`,
+        { method: 'POST', body: form }
+      );
+      const result = (await uploadRes.json()) as {
+        secure_url?: string;
+        public_id?: string;
+        error?: { message?: string };
+      };
+
+      if (!uploadRes.ok || !result.secure_url) {
+        throw new Error(result.error?.message || 'Cloudinary upload failed.');
+      }
+
+      res.status(201).json({ url: result.secure_url, path: result.public_id || '' });
+      return;
+    }
+
     const ext = req.file.mimetype.split('/')[1].replace('jpeg', 'jpg');
-    const filename = `${folder}/${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${ext}`;
+    const filename = `${folderSegment}/${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${ext}`;
 
     const bucket = getStorageBucket();
     const file = bucket.file(filename);

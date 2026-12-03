@@ -3,6 +3,7 @@ import { AuthProvider } from './context/AuthContext';
 import { StoreProvider } from './context/StoreContext';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
+import { WhatsAppButton } from './components/WhatsAppButton';
 import { AdminRoute, ProtectedRoute } from './components/ProtectedRoute';
 import { HomePage } from './pages/HomePage';
 import { ShopPage } from './pages/ShopPage';
@@ -40,14 +41,7 @@ export function App() {
                 <Route path="/products/:slug" element={<ProductDetailsPage />} />
                 <Route path="/search" element={<ShopPage />} />
                 <Route path="/cart" element={<CartPage />} />
-                <Route
-                  path="/checkout"
-                  element={
-                    <ProtectedRoute>
-                      <CheckoutPage />
-                    </ProtectedRoute>
-                  }
-                />
+                <Route path="/checkout" element={<CheckoutPage />} />
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/register" element={<RegisterPage />} />
                 <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -67,22 +61,8 @@ export function App() {
                     </ProtectedRoute>
                   }
                 />
-                <Route
-                  path="/orders/:orderNumber"
-                  element={
-                    <ProtectedRoute>
-                      <OrderTrackingPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/track-order"
-                  element={
-                    <ProtectedRoute>
-                      <OrderTrackingPage />
-                    </ProtectedRoute>
-                  }
-                />
+                <Route path="/orders/:orderNumber" element={<OrderTrackingPage />} />
+                <Route path="/track-order" element={<OrderTrackingPage />} />
                 <Route path="/wishlist" element={<WishlistPage />} />
                 <Route path="/contact" element={<ContactPage />} />
                 <Route path="/about" element={<AboutPage />} />
@@ -101,6 +81,7 @@ export function App() {
               </Routes>
             </main>
             <Footer />
+            <WhatsAppButton />
           </div>
         </StoreProvider>
       </AuthProvider>

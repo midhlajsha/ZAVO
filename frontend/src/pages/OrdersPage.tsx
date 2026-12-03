@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { MessageCircle } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { formatDate, formatPrice } from '../lib/format';
 import { Order } from '../types';
 import { SeoHead } from '../components/SeoHead';
+import { useStore } from '../context/StoreContext';
+import { normalizeWhatsAppDigits } from '../components/WhatsAppButton';
 
 export const OrdersPage: React.FC = () => {
   const [orders, setOrders] = useState<Order[]>([]);
@@ -57,17 +60,23 @@ export const OrdersPage: React.FC = () => {
 
 export const OrderTrackingPage: React.FC = () => {
   const { orderNumber: paramOrder } = useParams<{ orderNumber?: string }>();
+  const [searchParams] = useSearchParams();
+  const { settings } = useStore();
   const [orderNumber, setOrderNumber] = useState(paramOrder || '');
   const [order, setOrder] = useState<Order | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const fetchOrder = async (num: string) => {
-    if (!num.trim()) return;
+    const cleanNum = num.trim();
+    if (!cleanNum) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await apiRequest<{ order: Order }>(`/customer/orders/${num.trim()}`);
+      const token =
+        searchParams.get('token') || sessionStorage.getItem(`zavo_order_token_${cleanNum}`) || '';
+      const query = token ? `?token=${encodeURIComponent(token)}` : '';
+      const res = await apiRequest<{ order: Order }>(`/checkout/orders/${cleanNum}${query}`);
       setOrder(res.order);
     } catch (err) {
       setOrder(null);
@@ -158,6 +167,32 @@ export const OrderTrackingPage: React.FC = () => {
               <span>{formatPrice(order.finalTotal, order.currency)}</span>
             </div>
           </div>
+
+          {(() => {
+            const waDigits = normalizeWhatsAppDigits(
+              import.meta.env.VITE_WHATSAPP_NUMBER || settings.whatsappNumber || settings.supportPhone
+            );
+            if (!waDigits) return null;
+            const summaryLines = order.items
+              .map((i) => `• ${i.name} x${i.quantity} (${formatPrice(i.lineTotal, order.currency)})`)
+              .join('\n');
+            const waText = encodeURIComponent(
+              `Hello ZAVO, my order ${order.orderNumber} is placed!\n\n${summaryLines}\nTotal: ${formatPrice(order.finalTotal, order.currency)}\nPayment: ${order.paymentMethod.toUpperCase()} (${order.paymentStatus})`
+            );
+            return (
+              <div className="pt-2">
+                <a
+                  href={`https://wa.me/${waDigits}?text=${waText}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-luxury-outline inline-flex items-center gap-2"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  Send Order Details on WhatsApp
+                </a>
+              </div>
+            );
+          })()}
         </div>
       )}
     </div>

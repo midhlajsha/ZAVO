@@ -18,8 +18,11 @@ vi.mock('../config/env.js', () => ({
     defaultCurrency: 'INR',
     standardShippingFeeInr: 199,
     freeShippingThresholdInr: 2999,
+    adminEmails: [],
   },
   isFirebaseConfigured: () => false,
+  isMongoConfigured: () => false,
+  isCloudinaryConfigured: () => false,
   isRazorpayConfigured: () => true,
 }));
 
@@ -44,7 +47,7 @@ describe('Security, Auth Protection & Razorpay Verification', () => {
     ]);
 
     expect(custRes.status).toBe(401);
-    expect(chkRes.status).toBe(401);
+    expect(chkRes.status).toBe(400);
     expect(admRes.status).toBe(401);
   });
 

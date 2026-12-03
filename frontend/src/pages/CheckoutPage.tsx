@@ -26,6 +26,7 @@ export const CheckoutPage: React.FC = () => {
   const { cart, clearCart } = useStore();
   const navigate = useNavigate();
 
+  const [guestEmail, setGuestEmail] = useState('');
   const [shipping, setShipping] = useState<Address>({
     fullName: user?.displayName || '',
     phone: '',
@@ -46,7 +47,7 @@ export const CheckoutPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
 
   const loadPreview = async (code?: string) => {
-    if (!user || cart.length === 0) return;
+    if (cart.length === 0) return;
     try {
       setError(null);
       const res = await apiRequest<{ pricing: PricingPreview }>('/checkout/preview', {
@@ -80,14 +81,19 @@ export const CheckoutPage: React.FC = () => {
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || cart.length === 0) return;
+    if (cart.length === 0) return;
+    if (!user && !guestEmail.trim()) {
+      setError('Please enter your email address for order confirmation.');
+      return;
+    }
     setSubmitting(true);
     setError(null);
 
     try {
-      const idempotencyKey = `${user.uid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const idempotencyKey = `${user?.uid || 'guest'}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const res = await apiRequest<{
         order: Order;
+        orderAccessToken?: string;
         razorpay: { providerOrderId: string; amount: number; currency: string; keyId?: string } | null;
       }>('/checkout/orders', {
         method: 'POST',
@@ -99,6 +105,7 @@ export const CheckoutPage: React.FC = () => {
             color,
             quantity,
           })),
+          ...(user ? {} : { guestEmail: guestEmail.trim() }),
           shippingAddress: shipping,
           billingAddress: sameAsShipping ? shipping : billing,
           couponCode: appliedCoupon,
@@ -107,9 +114,14 @@ export const CheckoutPage: React.FC = () => {
         }),
       });
 
+      if (res.orderAccessToken) {
+        sessionStorage.setItem(`zavo_order_token_${res.order.orderNumber}`, res.orderAccessToken);
+      }
+      const tokenQuery = res.orderAccessToken ? `?token=${encodeURIComponent(res.orderAccessToken)}` : '';
+
       if (paymentMethod === 'cod') {
         clearCart();
-        navigate(`/orders/${res.order.orderNumber}`);
+        navigate(`/orders/${res.order.orderNumber}${tokenQuery}`);
         return;
       }
 
@@ -123,7 +135,7 @@ export const CheckoutPage: React.FC = () => {
           order_id: res.razorpay.providerOrderId,
           prefill: {
             name: shipping.fullName,
-            email: user.email || '',
+            email: user?.email || guestEmail.trim(),
             contact: shipping.phone,
           },
           theme: {
@@ -145,10 +157,11 @@ export const CheckoutPage: React.FC = () => {
                   razorpayOrderId: response.razorpay_order_id,
                   razorpayPaymentId: response.razorpay_payment_id,
                   razorpaySignature: response.razorpay_signature,
+                  orderAccessToken: res.orderAccessToken,
                 }),
               });
               clearCart();
-              navigate(`/orders/${res.order.orderNumber}`);
+              navigate(`/orders/${res.order.orderNumber}${tokenQuery}`);
             } catch (verifyErr) {
               setError(
                 verifyErr instanceof Error
@@ -197,7 +210,27 @@ export const CheckoutPage: React.FC = () => {
       <form onSubmit={handlePlaceOrder} className="grid grid-cols-1 lg:grid-cols-3 gap-10">
         <div className="lg:col-span-2 space-y-8">
           <div className="bg-zavo-white border border-zavo-grey-light p-7 space-y-4">
-            <h2 className="font-display text-2xl">Shipping Address</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-2xl">Shipping Address</h2>
+              {!user && (
+                <p className="text-xs text-zavo-grey">
+                  Guest Checkout ·{' '}
+                  <Link to="/login" className="underline text-zavo-black hover:text-zavo-gold">
+                    Sign in
+                  </Link>
+                </p>
+              )}
+            </div>
+            {!user && (
+              <input
+                type="email"
+                required
+                placeholder="Email Address (for order confirmation & receipt)"
+                value={guestEmail}
+                onChange={(e) => setGuestEmail(e.target.value)}
+                className="input-luxury"
+              />
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <input
                 required

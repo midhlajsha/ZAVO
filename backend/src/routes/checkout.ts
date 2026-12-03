@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import { z } from 'zod';
 import { getDb } from '../config/firebase.js';
 import { env, isRazorpayConfigured } from '../config/env.js';
-import { requireAuth } from '../middleware/auth.js';
+import { optionalAuth } from '../middleware/auth.js';
 import { checkoutLimiter } from '../middleware/rateLimit.js';
 import { calculateOrderPricing } from '../services/pricing.js';
 import { razorpayProvider } from '../services/payment/RazorpayProvider.js';
@@ -22,6 +22,21 @@ function generateOrderNumber(): string {
   return `ZAVO-${datePart}-${randPart}`;
 }
 
+function getOrderTokenSecret(): string {
+  return env.razorpayKeySecret || env.adminSetupSecret || 'zavo-guest-order-secret';
+}
+
+function createOrderAccessToken(orderId: string): string {
+  return crypto.createHmac('sha256', getOrderTokenSecret()).update(orderId).digest('hex');
+}
+
+function verifyOrderAccessToken(orderId: string, token?: string): boolean {
+  if (!token) return false;
+  const expected = createOrderAccessToken(orderId);
+  if (expected.length !== token.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(token));
+}
+
 async function getShippingConfig() {
   const doc = await getDb().collection('site_settings').doc('storefront').get();
   const data = doc.data();
@@ -38,7 +53,7 @@ async function getShippingConfig() {
 }
 
 // POST /api/checkout/preview (authoritative server-side cart & coupon calculation)
-router.post('/preview', requireAuth, async (req: Request, res: Response) => {
+router.post('/preview', optionalAuth, async (req: Request, res: Response) => {
   try {
     const schema = z.object({
       items: z.array(cartItemSchema).min(1).max(50),
@@ -100,8 +115,8 @@ router.post('/preview', requireAuth, async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/checkout/orders
-router.post('/orders', requireAuth, checkoutLimiter, async (req: Request, res: Response) => {
+// POST /api/checkout/orders (supports both signed-in users and guest checkout)
+router.post('/orders', optionalAuth, checkoutLimiter, async (req: Request, res: Response) => {
   try {
     const parsed = checkoutCreateOrderSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -109,9 +124,23 @@ router.post('/orders', requireAuth, checkoutLimiter, async (req: Request, res: R
       return;
     }
 
-    const { items, shippingAddress, billingAddress, couponCode, paymentMethod, idempotencyKey, notes } =
-      parsed.data;
-    const uid = req.user!.uid;
+    const {
+      items,
+      guestEmail,
+      shippingAddress,
+      billingAddress,
+      couponCode,
+      paymentMethod,
+      idempotencyKey,
+      notes,
+    } = parsed.data;
+
+    if (!req.user && !guestEmail) {
+      res.status(400).json({ error: 'Email address is required for guest checkout.' });
+      return;
+    }
+
+    const uid = req.user?.uid || `guest:${guestEmail!.toLowerCase()}`;
     const db = getDb();
 
     // Prevent duplicate orders using idempotencyKey
@@ -151,9 +180,9 @@ router.post('/orders', requireAuth, checkoutLimiter, async (req: Request, res: R
     }
 
     const shippingConfig = await getShippingConfig();
-    const userDoc = await db.collection('users').doc(uid).get();
-    const customerName = userDoc.data()?.displayName || shippingAddress.fullName;
-    const customerEmail = req.user!.email || userDoc.data()?.email || '';
+    const userDoc = req.user ? await db.collection('users').doc(uid).get() : null;
+    const customerName = userDoc?.data()?.displayName || shippingAddress.fullName;
+    const customerEmail = req.user?.email || userDoc?.data()?.email || guestEmail || '';
     const orderNumber = generateOrderNumber();
     const now = new Date().toISOString();
 
@@ -277,7 +306,9 @@ router.post('/orders', requireAuth, checkoutLimiter, async (req: Request, res: R
       };
 
       tx.set(newOrderRef, orderDoc);
-      tx.set(db.collection('carts').doc(uid), { userId: uid, items: [], updatedAt: now });
+      if (req.user) {
+        tx.set(db.collection('carts').doc(uid), { userId: uid, items: [], updatedAt: now });
+      }
 
       createdOrder = { id: createdOrderId, ...orderDoc };
     });
@@ -317,7 +348,11 @@ router.post('/orders', requireAuth, checkoutLimiter, async (req: Request, res: R
       });
 
       finalOrder.razorpayOrderId = rpOrder.providerOrderId;
-      res.status(201).json({ order: finalOrder, razorpay: rpOrder });
+      res.status(201).json({
+        order: finalOrder,
+        orderAccessToken: createOrderAccessToken(finalOrder.id),
+        razorpay: rpOrder,
+      });
       return;
     }
 
@@ -335,7 +370,11 @@ router.post('/orders', requireAuth, checkoutLimiter, async (req: Request, res: R
       updatedAt: now,
     });
 
-    res.status(201).json({ order: finalOrder, razorpay: null });
+    res.status(201).json({
+      order: finalOrder,
+      orderAccessToken: createOrderAccessToken(finalOrder.id),
+      razorpay: null,
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Checkout failed.';
     res.status(400).json({ error: message });
@@ -343,7 +382,7 @@ router.post('/orders', requireAuth, checkoutLimiter, async (req: Request, res: R
 });
 
 // POST /api/checkout/verify-payment
-router.post('/verify-payment', requireAuth, checkoutLimiter, async (req: Request, res: Response) => {
+router.post('/verify-payment', optionalAuth, checkoutLimiter, async (req: Request, res: Response) => {
   try {
     const parsed = verifyPaymentSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -351,12 +390,16 @@ router.post('/verify-payment', requireAuth, checkoutLimiter, async (req: Request
       return;
     }
 
-    const { orderId, razorpayOrderId, razorpayPaymentId, razorpaySignature } = parsed.data;
+    const { orderId, razorpayOrderId, razorpayPaymentId, razorpaySignature, orderAccessToken } =
+      parsed.data;
     const db = getDb();
     const orderRef = db.collection('orders').doc(orderId);
     const orderSnap = await orderRef.get();
 
-    if (!orderSnap.exists || orderSnap.data()?.userId !== req.user!.uid) {
+    const isOwner = Boolean(req.user && orderSnap.data()?.userId === req.user.uid);
+    const hasValidToken = verifyOrderAccessToken(orderId, orderAccessToken);
+
+    if (!orderSnap.exists || (!isOwner && !hasValidToken)) {
       res.status(404).json({ error: 'Order not found.' });
       return;
     }
@@ -488,5 +531,45 @@ export async function razorpayWebhookHandler(req: Request, res: Response): Promi
 }
 
 router.post('/webhook/razorpay', razorpayWebhookHandler);
+
+// GET /api/checkout/orders/:orderNumber (supports signed-in owner or guest with token)
+router.get('/orders/:orderNumber', optionalAuth, async (req: Request, res: Response) => {
+  try {
+    const orderNumber = String(req.params.orderNumber || '').trim();
+    if (!orderNumber) {
+      res.status(400).json({ error: 'Order number is required.' });
+      return;
+    }
+
+    const snap = await getDb()
+      .collection('orders')
+      .where('orderNumber', '==', orderNumber)
+      .limit(1)
+      .get();
+
+    if (snap.empty) {
+      res.status(404).json({ error: 'Order not found.' });
+      return;
+    }
+
+    const doc = snap.docs[0];
+    const order = { id: doc.id, ...doc.data() } as Order;
+    const token = typeof req.query.token === 'string' ? req.query.token : undefined;
+
+    const isOwnerOrAdmin = Boolean(
+      req.user && (req.user.isAdmin || order.userId === req.user.uid)
+    );
+    const hasValidToken = verifyOrderAccessToken(order.id, token);
+
+    if (!isOwnerOrAdmin && !hasValidToken) {
+      res.status(403).json({ error: 'Access denied for this order.' });
+      return;
+    }
+
+    res.json({ order });
+  } catch {
+    res.status(500).json({ error: 'Failed to load order.' });
+  }
+});
 
 export default router;

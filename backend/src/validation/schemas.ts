@@ -22,6 +22,7 @@ export const cartItemSchema = z.object({
 
 export const checkoutCreateOrderSchema = z.object({
   items: z.array(cartItemSchema).min(1).max(50),
+  guestEmail: z.string().trim().email().max(150).optional(),
   shippingAddress: addressSchema.omit({ isDefault: true }),
   billingAddress: addressSchema.omit({ isDefault: true }).optional(),
   couponCode: z.string().trim().max(40).optional(),
@@ -35,6 +36,7 @@ export const verifyPaymentSchema = z.object({
   razorpayOrderId: z.string().trim().min(1),
   razorpayPaymentId: z.string().trim().min(1),
   razorpaySignature: z.string().trim().min(1),
+  orderAccessToken: z.string().trim().optional(),
 });
 
 export const newsletterSchema = z.object({
@@ -116,4 +118,5 @@ export const siteSettingsSchema = z.object({
   standardShippingFee: z.number().min(0),
   supportEmail: z.string().trim().email(),
   supportPhone: z.string().trim().min(5).max(30),
+  whatsappNumber: z.string().trim().max(30).optional().default(''),
 });
