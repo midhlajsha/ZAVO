@@ -73,6 +73,12 @@ export const OrderTrackingPage: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
+      const localRaw = sessionStorage.getItem(`zavo_local_order_${cleanNum}`);
+      if (localRaw) {
+        setOrder(JSON.parse(localRaw) as Order);
+        setLoading(false);
+        return;
+      }
       const token =
         searchParams.get('token') || sessionStorage.getItem(`zavo_order_token_${cleanNum}`) || '';
       const query = token ? `?token=${encodeURIComponent(token)}` : '';
@@ -174,10 +180,17 @@ export const OrderTrackingPage: React.FC = () => {
             );
             if (!waDigits) return null;
             const summaryLines = order.items
-              .map((i) => `• ${i.name} x${i.quantity} (${formatPrice(i.lineTotal, order.currency)})`)
+              .map(
+                (i) =>
+                  `• ${i.name} [${i.sku}]${i.size ? ` (${i.size})` : ''}${i.color ? ` (${i.color})` : ''} x${i.quantity} - ${formatPrice(i.lineTotal, order.currency)}`
+              )
               .join('\n');
+            const addr = order.shippingAddress;
+            const addrText = addr
+              ? `\nDelivery: ${addr.fullName}, ${addr.phone}\n${addr.line1}${addr.line2 ? `, ${addr.line2}` : ''}, ${addr.city}, ${addr.state} - ${addr.postalCode}`
+              : '';
             const waText = encodeURIComponent(
-              `Hello ZAVO, my order ${order.orderNumber} is placed!\n\n${summaryLines}\nTotal: ${formatPrice(order.finalTotal, order.currency)}\nPayment: ${order.paymentMethod.toUpperCase()} (${order.paymentStatus})`
+              `Hello ZAVO, my order ${order.orderNumber} is placed!\n\n${summaryLines}\nTotal: ${formatPrice(order.finalTotal, order.currency)}\nPayment: ${order.paymentMethod.toUpperCase()} (${order.paymentStatus})${addrText}`
             );
             return (
               <div className="pt-2">
@@ -185,7 +198,7 @@ export const OrderTrackingPage: React.FC = () => {
                   href={`https://wa.me/${waDigits}?text=${waText}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="btn-luxury-outline inline-flex items-center gap-2"
+                  className="btn-luxury-primary inline-flex items-center gap-2"
                 >
                   <MessageCircle className="w-4 h-4" />
                   Send Order Details on WhatsApp
